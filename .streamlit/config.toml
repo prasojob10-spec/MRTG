@@ -1,7 +1,9 @@
 # Konfigurasi Tema & Server Streamlit - Cacti MRTG Graph Checker
 [server]
-headless = false
+headless = true
 runOnSave = true
+enableCORS = false
+enableXsrfProtection = false
 
 [browser]
 gatherUsageStats = false

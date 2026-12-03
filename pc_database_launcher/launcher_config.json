@@ -1,12 +1,12 @@
 {
-  "_komentar": "streamlit_port diset 'auto' agar otomatis mencari port yang sedang kosong di PC Database bersama.",
+  "_komentar": "Isi github_token jika repo prasojob10-spec/MRTG diset Private (sama seperti token pada netconfig). Port dipilih otomatis yang kosong.",
   "github_repo": "prasojob10-spec/MRTG",
   "github_branch": "main",
   "github_token": "",
+  "bundle_file": "mrtg_bundle.zip",
   "app_entry_file": "streamlit_app.py",
-  "theme_config_file": ".streamlit/config.toml",
   "streamlit_port": "auto",
-  "port_scan_start": 8501,
-  "allow_lan_access": false,
+  "port_scan_start": 8512,
+  "open_browser_on_start": false,
   "auto_install_dependencies": true
 }

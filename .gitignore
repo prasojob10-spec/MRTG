@@ -11,6 +11,7 @@ db_config.json
 .streamlit/secrets.toml
 pc_database_launcher/_runtime_app/
 pc_database_launcher/db_config.json
+pc_database_launcher/.active_port
 
 # Data Excel pelanggan & hasil export lokal (agar data pelanggan aman tidak naik ke GitHub publik)
 *.xlsx
