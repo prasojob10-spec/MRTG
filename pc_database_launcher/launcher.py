@@ -3,9 +3,9 @@ Launcher Pemanggil Aplikasi Cacti MRTG Graph Checker untuk PC Database.
 Konsep kerja (seperti netconfig):
 1. File utama aplikasi disimpan di GitHub.
 2. Di PC Database cukup jalankan file launcher ini (via Start_MRTG_GUI.bat).
-3. Launcher otomatis mengecek dependency Python, menarik kode terbaru dari GitHub
-   (mendukung repo Public via Raw URL, repo Private via Token API maupun Git Clone/Pull),
-   menjaga konfigurasi MySQL lokal tetap aman, lalu menjalankan GUI Streamlit.
+3. Launcher otomatis mengecek dependency Python, menarik kode terbaru dari GitHub,
+   mencari port kosong secara otomatis (aman untuk PC Database bersama yang menjalankan
+   banyak aplikasi), menjaga konfigurasi MySQL lokal tetap aman, lalu membuka GUI Streamlit.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import urllib.error
@@ -42,7 +43,8 @@ def load_launcher_config() -> dict:
         "github_token": "",
         "app_entry_file": "streamlit_app.py",
         "theme_config_file": ".streamlit/config.toml",
-        "streamlit_port": 8501,
+        "streamlit_port": "auto",
+        "port_scan_start": 8501,
         "allow_lan_access": False,
         "auto_install_dependencies": True,
     }
@@ -72,16 +74,82 @@ def ensure_dependencies() -> None:
     print("[+] Seluruh library siap.\n")
 
 
-def download_from_github(repo: str, branch: str, rel_path: str, dest: Path, token: str = "") -> tuple[bool, int]:
+def is_port_truly_free(port: int) -> bool:
+    """
+    Memastikan port benar-benar kosong di Windows (PC Database bersama):
+    1. Tidak ada service lain yang sedang listen pada IPv4 (127.0.0.1) maupun IPv6 (::1).
+    2. Port bisa di-bind secara eksklusif (tidak dikunci aplikasi lain / Windows reserved port).
+    """
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as sock:
+                sock.settimeout(0.25)
+                if sock.connect_ex((host, port)) == 0:
+                    return False
+        except OSError:
+            pass
+
+    for family, host in (
+        (socket.AF_INET, "127.0.0.1"),
+        (socket.AF_INET, "0.0.0.0"),
+        (socket.AF_INET6, "::1"),
+    ):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as sock:
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                sock.bind((host, port))
+        except OSError as exc:
+            if family == socket.AF_INET6 and getattr(exc, "winerror", None) in (10047, 10049):
+                continue
+            return False
+
+    return True
+
+
+def pick_empty_port(cfg: dict) -> int:
+    """
+    Memilih port kosong secara otomatis.
+    - Jika streamlit_port diisi angka dan kosong -> pakai angka tersebut;
+      jika ternyata terpakai -> tetap lanjut cari yang kosong agar tidak pernah gagal start.
+    - Jika streamlit_port = 'auto' (default) -> scan mulai dari port_scan_start (8501..8700),
+      lalu fallback ke port dinamis dari OS Windows jika seluruh rentang penuh.
+    """
+    raw_pref = str(cfg.get("streamlit_port", "auto")).strip().lower()
+    start_port = int(cfg.get("port_scan_start", 8501))
+
+    if raw_pref.isdigit() and int(raw_pref) > 0:
+        preferred = int(raw_pref)
+        if is_port_truly_free(preferred):
+            return preferred
+        print(f"[i] Port {preferred} sedang dipakai aplikasi lain, mencari port kosong lainnya...")
+        start_port = preferred + 1
+
+    for candidate in range(start_port, start_port + 200):
+        if is_port_truly_free(candidate):
+            return candidate
+
+    # Fallback terakhir: minta langsung 1 port kosong acak dari OS Windows
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def download_from_github(
+    repo: str,
+    branch: str,
+    rel_path: str,
+    dest: Path,
+    token: str = "",
+) -> tuple[bool, int]:
     clean_repo = repo.strip().strip("/")
     clean_path = rel_path.lstrip("/")
     clean_token = token.strip()
 
     if clean_token:
-        # Gunakan GitHub Contents REST API agar mendukung repo Private (baik token ghp_ maupun github_pat_)
         url = f"https://api.github.com/repos/{clean_repo}/contents/{clean_path}?ref={branch}"
         headers = {
-            "User-Agent": "MRTG-Checker-Launcher/2.1",
+            "User-Agent": "MRTG-Checker-Launcher/2.2",
             "Accept": "application/vnd.github.raw+json",
             "Authorization": f"Bearer {clean_token}",
             "X-GitHub-Api-Version": "2022-11-28",
@@ -89,7 +157,7 @@ def download_from_github(repo: str, branch: str, rel_path: str, dest: Path, toke
     else:
         url = f"https://raw.githubusercontent.com/{clean_repo}/{branch}/{clean_path}"
         headers = {
-            "User-Agent": "MRTG-Checker-Launcher/2.1",
+            "User-Agent": "MRTG-Checker-Launcher/2.2",
             "Cache-Control": "no-cache",
         }
 
@@ -128,7 +196,6 @@ def try_git_pull_if_repo(target_dir: Path) -> bool:
 
 
 def try_git_clone_private_fallback(repo: str, branch: str, target_dir: Path) -> bool:
-    """Jika repo bersifat Private (HTTP 404 pada Raw URL) tetapi Git terpasang di PC Database."""
     if not shutil.which("git"):
         return False
     clone_url = f"https://github.com/{repo.strip().strip('/')}.git"
@@ -157,7 +224,6 @@ def resolve_app_script(cfg: dict) -> Path:
     cached_entry = RUNTIME_DIR / entry_rel
     cached_theme = RUNTIME_DIR / theme_rel
 
-    # 1. Jika folder runtime atau folder launcher sudah merupakan repo Git, tarik update via git pull
     repo_root_candidate = LAUNCHER_DIR.parent
     if try_git_pull_if_repo(RUNTIME_DIR) and cached_entry.is_file():
         return cached_entry
@@ -166,7 +232,6 @@ def resolve_app_script(cfg: dict) -> Path:
     if try_git_pull_if_repo(repo_root_candidate) and (repo_root_candidate / entry_rel).is_file():
         return repo_root_candidate / entry_rel
 
-    # 2. Tarik file terbaru langsung dari GitHub (Raw URL untuk Public / GitHub API jika ada Token)
     http_code = 0
     repo_configured = bool(repo) and "USERNAME_GITHUB" not in repo
     if repo_configured:
@@ -178,11 +243,10 @@ def resolve_app_script(cfg: dict) -> Path:
                 download_from_github(repo, branch, theme_rel, cached_theme, token=token)
             return cached_entry
 
-        # Jika HTTP 404 tanpa token, kemungkinan besar repositori berstatus PRIVATE
         if http_code == 404 and not token:
             print(
                 "\n[!] Repositori GitHub mengembalikan HTTP 404.\n"
-                "    Penyebab paling umum: repositori 'https://github.com/" + repo + "' masih berstatus PRIVATE.\n"
+                "    Kemungkinan repositori 'https://github.com/" + repo + "' masih berstatus PRIVATE.\n"
             )
             if try_git_clone_private_fallback(repo, branch, RUNTIME_DIR) and cached_entry.is_file():
                 print("[+] Berhasil menarik repositori Private via Git Credential Manager!")
@@ -190,7 +254,6 @@ def resolve_app_script(cfg: dict) -> Path:
 
         print("[!] Gagal menarik versi baru dari GitHub, mencari cache lokal...")
 
-    # 3. Fallback ke cache terakhir di PC Database atau file lokal
     if cached_entry.is_file():
         print(f"[+] Menggunakan cache aplikasi lokal: {cached_entry}")
         return cached_entry
@@ -206,9 +269,9 @@ def resolve_app_script(cfg: dict) -> Path:
     extra_hint = ""
     if http_code == 404 and not token:
         extra_hint = (
-            "\nSOLUSI CEPAT (Pilih salah satu):\n"
-            f"  1. Ubah visibilitas repo https://github.com/{repo}/settings menjadi PUBLIC (paling praktis, langsung jalan).\n"
-            f"  2. Jika ingin tetap PRIVATE, buat Personal Access Token di GitHub lalu isi ke kolom \"github_token\" pada:\n"
+            "\nSOLUSI CEPAT:\n"
+            f"  1. Ubah visibilitas repo https://github.com/{repo}/settings menjadi PUBLIC.\n"
+            f"  2. Atau isi Personal Access Token GitHub ke kolom \"github_token\" pada:\n"
             f"     {CONFIG_FILE}"
         )
 
@@ -238,7 +301,7 @@ def main() -> int:
         input("\nTekan Enter untuk keluar...")
         return 1
 
-    port = int(cfg.get("streamlit_port", 8501))
+    port = pick_empty_port(cfg)
     allow_lan = bool(cfg.get("allow_lan_access", False))
 
     env = os.environ.copy()
@@ -257,7 +320,8 @@ def main() -> int:
     if allow_lan:
         cmd.extend(["--server.address", "0.0.0.0"])
 
-    print(f"\n[+] Menjalankan GUI pada port {port}...")
+    print(f"\n[+] Port kosong ditemukan secara otomatis: {port}")
+    print(f"[+] Menjalankan GUI pada http://localhost:{port} ...")
     print("[i] Biarkan jendela ini terbuka selama aplikasi digunakan. Tekan Ctrl+C untuk berhenti.\n")
 
     try:
