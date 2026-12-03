@@ -1,0 +1,11 @@
+{
+  "_komentar": "Isi github_repo dengan format 'username/nama-repo' GitHub Anda. Jika repo bersifat Private, isi github_token dengan Personal Access Token GitHub.",
+  "github_repo": "prasojob10-spec/MRTG",
+  "github_branch": "main",
+  "github_token": "",
+  "app_entry_file": "streamlit_app.py",
+  "theme_config_file": ".streamlit/config.toml",
+  "streamlit_port": 8501,
+  "allow_lan_access": false,
+  "auto_install_dependencies": true
+}

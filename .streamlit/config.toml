@@ -1,0 +1,52 @@
+# Konfigurasi Tema & Server Streamlit - Cacti MRTG Graph Checker
+[server]
+headless = false
+runOnSave = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#0078D4"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F7FA"
+codeBackgroundColor = "#F1F5F9"
+textColor = "#1E293B"
+linkColor = "#0078D4"
+borderColor = "#E2E8F0"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "6px"
+buttonRadius = "6px"
+font = "'Segoe UI', 'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'Cascadia Code', 'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.875rem"
+codeTextColor = "#0F172A"
+baseFontSize = 14
+baseFontWeight = 400
+headingFontSizes = ["28px", "22px", "18px", "16px", "14px", "12px"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+linkUnderline = false
+chartCategoricalColors = ["#107C10", "#E81123", "#FFB900", "#0078D4", "#8764B8", "#00B7C3"]
+
+blueColor = "#0078D4"
+greenColor = "#107C10"
+redColor = "#E81123"
+yellowColor = "#D97706"
+orangeColor = "#D83B01"
+violetColor = "#8764B8"
+grayColor = "#64748B"
+
+dataframeBorderColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#F8FAFC"
+
+[theme.sidebar]
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F1F5F9"
+codeBackgroundColor = "#E2E8F0"
+textColor = "#1E293B"
+borderColor = "#E2E8F0"
+primaryColor = "#0078D4"
+dataframeHeaderBackgroundColor = "#F1F5F9"
+dataframeBorderColor = "#E2E8F0"
